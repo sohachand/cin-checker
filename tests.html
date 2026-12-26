@@ -76,6 +76,12 @@
     t("CIN with hyphens and a missing digit", "U17110-MH-2010-PTC-01978", "invalid",
       ["no hyphens", "1 missing", "Registration number"], { errorCount: 3 });
 
+    // Dots between the parts of a CIN
+    t("CIN with dots: one message", "U17110.MH.2010.PTC.019786", "invalid",
+      ["A CIN has no dots, remove them", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
+    t("CIN with dots and hyphens", "U17110.MH-2010.PTC-019786", "invalid",
+      ["no hyphens or dots", "Did you mean"], { errorCount: 1 });
+
     // More than one number on a line
     [["comma", ", "], ["space", " "], ["semicolon", ";"], ["tab", "\t"]].forEach(function (sep) {
       t("Two CINs separated by " + sep[0], "L17110MH1973PLC019786" + sep[1] + "U62099DC2026PTC471612",
@@ -93,7 +99,7 @@
       ["\uD83D\uDE00", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
     t("Full-width U", "\uFF3517110MH2010PTC019786", "invalid",
       ["full-width", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
-    t("Hindi digit", "U17110MH2010PTC01978\u096C", "invalid", ["\u096C", "Registration number"], { errorCount: 2 });
+    t("Hindi digit", "U17110MH2010PTC01978\u096C", "invalid", ["\u096C", "type 6 instead", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
 
     // Several errors at once
     t("All six parts wrong", "X1711AZZ19X3ABC01978Z", "invalid",

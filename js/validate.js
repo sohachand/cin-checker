@@ -61,11 +61,20 @@
 
   var FULL_WIDTH = /[\uFF01-\uFF5E]/;
 
-  // Turns full-width characters into normal ones and drops emoji and other
+  // The value of a digit in any script: each script's digits run 0 to 9 in order
+  function digitValue(c) {
+    var code = c.codePointAt(0), start = code;
+    while (/\p{Nd}/u.test(String.fromCodePoint(start - 1))) start--;
+    return String((code - start) % 10);
+  }
+  function isOtherDigit(c) { return /[^\x00-\x7F]/.test(c) && /\p{Nd}/u.test(c); }
+
+  // Turns full-width characters and other scripts' digits into normal ones and drops emoji and other
   // non-English symbols, so that the rest of the number can still be checked
   function plain(s) {
     return Array.from(s).map(function (c) {
       if (FULL_WIDTH.test(c)) return c.normalize("NFKC").toUpperCase();
+      if (isOtherDigit(c)) return digitValue(c);
       return /[^\x00-\x7F]/.test(c) && /[\p{S}\uFE0F\u20E3]/u.test(c) ? "" : c;
     }).join("");
   }
@@ -91,6 +100,9 @@
       if (FULL_WIDTH.test(c)) {
         text = "full-width " + text + " (it looks like " + quote(c.normalize("NFKC")) +
           " but is a different character)";
+      } else if (isOtherDigit(c)) {
+        var script = /\p{Script=Devanagari}/u.test(c) ? "a Hindi" : "a non-English";
+        text += " (" + script + " digit, type " + digitValue(c) + " instead)";
       }
       found.push(text);
     });
@@ -222,10 +234,15 @@
         r.type = "Limited liability partnership";
       }
     } else if ((s.length >= 15 || /^[LU]\d/.test(s)) && (s.match(/\p{Nd}/gu) || []).length >= 8) {
-      // Check the number without hyphens, so they do not shift every part
-      var bare = s.replace(/-/g, "");
+      // Check the number without hyphens or dots, so they do not shift every part
+      var bare = s.replace(/[-.]/g, "");
       checkCin(bare, r, year);
-      if (bare !== s) r.errors.unshift("A CIN has no hyphens, remove them");
+      if (bare !== s) {
+        var used = [];
+        if (s.indexOf("-") !== -1) used.push("hyphens");
+        if (s.indexOf(".") !== -1) used.push("dots");
+        r.errors.unshift("A CIN has no " + used.join(" or ") + ", remove them");
+      }
       if (r.errors.length && bare.length === 21) {
         var guess = lookalikeFix(bare, function (i) { return i === 0 || i === 6 || i === 7 || (i >= 12 && i < 15); });
         if (guess !== s && PARTS.every(function (p) { return !p[3](guess.slice(p[1], p[2]), year); })) {
@@ -272,7 +289,7 @@
     return function (raw, lineNumber) {
       var r = validate(raw, options);
       r.line = lineNumber;
-      var key = r.value.replace(/-/g, "");
+      var key = r.value.replace(/[-.]/g, "");
       if (seen.has(key)) {
         r.warnings.push("Duplicate of line " + seen.get(key));
         if (r.status === "valid") r.status = "warning";
