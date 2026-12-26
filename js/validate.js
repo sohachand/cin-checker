@@ -195,9 +195,12 @@
         r.type = "Limited liability partnership";
       }
     } else if (s.length >= 15 || /^[LU]\d/.test(s)) {
-      checkCin(s, r, year);
-      if (r.errors.length && s.length === 21) {
-        var guess = lookalikeFix(s, function (i) { return i === 0 || i === 6 || i === 7 || (i >= 12 && i < 15); });
+      // Check the number without hyphens, so they do not shift every part
+      var bare = s.replace(/-/g, "");
+      checkCin(bare, r, year);
+      if (bare !== s) r.errors.unshift("A CIN has no hyphens, remove them");
+      if (r.errors.length && bare.length === 21) {
+        var guess = lookalikeFix(bare, function (i) { return i === 0 || i === 6 || i === 7 || (i >= 12 && i < 15); });
         if (guess !== s && PARTS.every(function (p) { return !p[3](guess.slice(p[1], p[2]), year); })) {
           r.suggestion = guess;
         }

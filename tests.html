@@ -70,6 +70,12 @@
     t("I instead of 1", "L17110MH I973PLC019786", "invalid", ["letter I", "Did you mean"]);
     t("0 instead of O in type", "U17110MH19730PC019786", "invalid", ["Did you mean U17110MH1973OPC019786"]);
 
+    // Hyphens between the parts of a CIN
+    t("CIN with hyphens: one message", "U17110-MH-2010-PTC-019786", "invalid",
+      ["A CIN has no hyphens, remove them", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
+    t("CIN with hyphens and a missing digit", "U17110-MH-2010-PTC-01978", "invalid",
+      ["no hyphens", "1 missing", "Registration number"], { errorCount: 3 });
+
     // Several errors at once
     t("All six parts wrong", "X1711AZZ19X3ABC01978Z", "invalid",
       ["1st character", "Industry code", "state code", "Year", "company type", "Registration number"]);
