@@ -59,11 +59,41 @@
     ["reg", 15, 21, function (v) { return digitsProblem("Registration number (characters 16-21)", v, 6); }]
   ];
 
+  var FULL_WIDTH = /[\uFF01-\uFF5E]/;
+
+  // Turns full-width characters into normal ones and drops emoji and other
+  // non-English symbols, so that the rest of the number can still be checked
+  function plain(s) {
+    return Array.from(s).map(function (c) {
+      if (FULL_WIDTH.test(c)) return c.normalize("NFKC").toUpperCase();
+      return /[^\x00-\x7F]/.test(c) && /[\p{S}\uFE0F\u20E3]/u.test(c) ? "" : c;
+    }).join("");
+  }
+
+  // How many complete CINs or LLPINs were typed on one line
+  function numbersOnLine(raw) {
+    return String(raw).replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "")
+      .replace(/[\u2010-\u2015\u2212]/g, "-").toUpperCase()
+      .split(/[\s,;|"'\u201C\u201D]+/)
+      .filter(function (w) {
+        if (/^[A-Z]{3}-?\d{4}$/.test(w)) return true;
+        return /^[LU][A-Z0-9-]{18,25}$/.test(w) && w.replace(/\D/g, "").length >= 8;
+      }).length;
+  }
+
+  var NOT_A_NUMBER = "This is not a CIN or LLPIN (a CIN has 21 characters, an LLPIN looks like AAA-1234)";
+
   function badCharacters(s, allowed) {
     var found = [];
-    for (var i = 0; i < s.length; i++) {
-      if (!allowed.test(s[i])) found.push(quote(s[i]) + " at position " + (i + 1));
-    }
+    Array.from(s).forEach(function (c, i) {
+      if (allowed.test(c)) return;
+      var text = quote(c) + " at position " + (i + 1);
+      if (FULL_WIDTH.test(c)) {
+        text = "full-width " + text + " (it looks like " + quote(c.normalize("NFKC")) +
+          " but is a different character)";
+      }
+      found.push(text);
+    });
     if (!found.length) return null;
     var shown = found.slice(0, 5).join(", ");
     if (found.length > 5) shown += " and " + (found.length - 5) + " more";
@@ -165,22 +195,19 @@
     }
   }
 
-  function validate(raw, options) {
-    var year = (options && options.currentYear) || new Date().getFullYear();
-    var c = clean(raw), s = c.value;
-    var r = {
-      input: String(raw), value: s, kind: "Unknown", status: "valid",
-      errors: [], warnings: [], notes: c.notes, suggestion: "",
-      listing: "", state: "", stateCode: "", year: "", type: "", typeCode: "", typeNote: ""
-    };
+  function checkOne(s, r, year) {
     var llpinLike = /^[A-Z]{3}-?\d{4}$/.test(s) ||
       (s.length <= 12 && s.indexOf("-") !== -1) ||
       (s.length <= 10 && /^[A-Z]{2,4}[0-9OI]{2,6}$/.test(s));
+
+    var symbols = (s.match(/[^A-Z0-9\-._\/\\]/g) || []).length;
 
     if (!s) {
       r.errors.push("Nothing to check");
     } else if (/^F\d{5}$/.test(s)) {
       r.errors.push("Looks like a foreign company registration number (FCRN), which this tool does not check");
+    } else if (symbols >= 3) {
+      r.errors.push(NOT_A_NUMBER);
     } else if (llpinLike) {
       checkLlpin(s, r);
       if (r.errors.length) {
@@ -194,7 +221,7 @@
         r.state = r.year = "Not part of an LLPIN";
         r.type = "Limited liability partnership";
       }
-    } else if (s.length >= 15 || /^[LU]\d/.test(s)) {
+    } else if ((s.length >= 15 || /^[LU]\d/.test(s)) && (s.match(/\p{Nd}/gu) || []).length >= 8) {
       // Check the number without hyphens, so they do not shift every part
       var bare = s.replace(/-/g, "");
       checkCin(bare, r, year);
@@ -206,7 +233,33 @@
         }
       }
     } else {
-      r.errors.push("Not recognised as a CIN (21 characters) or an LLPIN (like AAA-1234)");
+      r.errors.push(NOT_A_NUMBER);
+    }
+  }
+
+  function validate(raw, options) {
+    var year = (options && options.currentYear) || new Date().getFullYear();
+    var c = clean(raw), s = c.value;
+    var r = {
+      input: String(raw), value: s, kind: "Unknown", status: "valid",
+      errors: [], warnings: [], notes: c.notes, suggestion: "",
+      listing: "", state: "", stateCode: "", year: "", type: "", typeCode: "", typeNote: ""
+    };
+    var count = numbersOnLine(raw);
+    if (count > 1) {
+      r.value = String(raw).trim().toUpperCase();
+      r.notes = [];
+      r.errors.push("Looks like " + count + " numbers on one line, put one per line");
+    } else {
+      var shown = s;
+      s = plain(shown);
+      checkOne(s, r, year);
+      if (s !== shown) {
+        // Report the odd characters first, then any real problem that remains
+        var odd = badCharacters(shown, /[\x00-\x7F]/);
+        if (!r.errors.length) r.suggestion = s;
+        r.errors.unshift(odd);
+      }
     }
 
     r.status = r.errors.length ? "invalid" : r.warnings.length ? "warning" : "valid";

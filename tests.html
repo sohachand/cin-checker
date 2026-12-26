@@ -55,7 +55,7 @@
       ["20 characters", "Registration number"]);
     t("One character missing in the middle", "L1710MH1973PLC019786", "invalid", ["1 missing", "Industry code"]);
     t("One character too many", "L17110MH1973PLC0197866", "invalid", ["1 too many"]);
-    t("Very long line", new Array(5001).join("A"), "invalid", ["Wrong length"]);
+    t("Very long line", new Array(5001).join("A"), "invalid", ["not a CIN or LLPIN"], { errorCount: 1 });
 
     // Lowercase, spaces, pasted punctuation
     t("Lowercase", "l17110mh1973plc019786", "valid", ["capital letters"]);
@@ -75,6 +75,25 @@
       ["A CIN has no hyphens, remove them", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
     t("CIN with hyphens and a missing digit", "U17110-MH-2010-PTC-01978", "invalid",
       ["no hyphens", "1 missing", "Registration number"], { errorCount: 3 });
+
+    // More than one number on a line
+    [["comma", ", "], ["space", " "], ["semicolon", ";"], ["tab", "\t"]].forEach(function (sep) {
+      t("Two CINs separated by " + sep[0], "L17110MH1973PLC019786" + sep[1] + "U62099DC2026PTC471612",
+        "invalid", ["Looks like 2 numbers on one line"], { errorCount: 1 });
+    });
+    t("Two LLPINs on one line", "AAA-1234, AAB-1234", "invalid", ["Looks like 2 numbers"], { errorCount: 1 });
+    t("One CIN typed in spaced parts", "L17110MH1973PLC 019786", "valid");
+
+    // Junk
+    t("Script tag", "<script>alert(1)<\/script>", "invalid", ["not a CIN or LLPIN"], { errorCount: 1 });
+    t("Image tag", "<img src=x onerror=alert(1)>", "invalid", ["not a CIN or LLPIN"], { errorCount: 1 });
+
+    // Unusual characters
+    t("Emoji", "\uD83D\uDE00U17110MH2010PTC019786", "invalid",
+      ["\uD83D\uDE00", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
+    t("Full-width U", "\uFF3517110MH2010PTC019786", "invalid",
+      ["full-width", "Did you mean U17110MH2010PTC019786"], { errorCount: 1 });
+    t("Hindi digit", "U17110MH2010PTC01978\u096C", "invalid", ["\u096C", "Registration number"], { errorCount: 2 });
 
     // Several errors at once
     t("All six parts wrong", "X1711AZZ19X3ABC01978Z", "invalid",
@@ -102,7 +121,7 @@
     t("LLPIN hyphen misplaced", "AA-A1234", "invalid", ["wrong place"]);
 
     // Other input
-    t("Random word", "hello", "invalid", ["Not recognised"]);
+    t("Random word", "hello", "invalid", ["not a CIN or LLPIN"]);
     t("Foreign company number", "F01234", "invalid", ["FCRN"]);
     t("Pasted HTML is only text", "<img src=x onerror=alert(1)>", "invalid");
 

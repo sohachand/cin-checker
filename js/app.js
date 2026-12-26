@@ -86,7 +86,8 @@
     var body = document.createDocumentFragment();
     list.slice(page * PAGE, (page + 1) * PAGE).forEach(function (r) {
       var tr = el("tr", undefined, r.status);
-      var shown = r.value.length > 60 ? r.value.slice(0, 60) + "\u2026" : r.value;
+      var chars = Array.from(r.value);
+      var shown = chars.length > 60 ? chars.slice(0, 60).join("") + "\u2026" : r.value;
       tr.appendChild(cell("Line", String(r.line)));
       tr.appendChild(cell("Number", shown, r.value.length > 22 ? "number long" : "number"));
       tr.appendChild(cell("Result", LABEL[r.status], "badge"));
