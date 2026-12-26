@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CIN Checker tests</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 20px auto; max-width: 900px; padding: 0 12px; }
+    li { overflow-wrap: anywhere; margin-bottom: 4px; }
+    .pass { color: #176b3a; } .fail { color: #b3261e; font-weight: 700; }
+    code { font-size: .9em; }
+  </style>
+</head>
+<body>
+  <h1>CIN Checker tests</h1>
+  <h2 id="summary">Running&hellip;</h2>
+  <p>Each row shows the exact input (spaces and line breaks visible) and what is expected.
+     To add a test, copy a line in the script at the bottom of this file.</p>
+  <ol id="list"></ol>
+  <script src="js/codes.js"></script>
+  <script src="js/validate.js"></script>
+  <script>
+  (function () {
+    var tests = [];
+    // status, then pieces of text that must appear in the errors, warnings, notes or suggestion
+    function t(name, input, status, mustInclude, fields) {
+      tests.push({ name: name, input: input, status: status, must: mustInclude || [], fields: fields || {} });
+    }
+
+    // Real CINs
+    t("Real: example from the brief", "L17110MH1973PLC019786", "valid", [],
+      { kind: "Company", listing: "Listed", state: "Maharashtra", year: "1973", type: "Public limited company" });
+    t("Real: DC", "U62099DC2026PTC471612", "valid", [], { stateCode: "DC", year: "2026" });
+    t("Real: UW", "U85306UW2026PTC249597", "valid", [], { stateCode: "UW" });
+    t("Real: MR", "U28192MR2026PTC473804", "valid", [], { stateCode: "MR" });
+    t("Real: ME", "U47721ME2026PTC475632", "valid", [], { stateCode: "ME" });
+    t("Real: WR", "U63999WR2026PTC296876", "valid", [], { stateCode: "WR" });
+    t("Real: Pune registrar, FTC has a note", "U29100PN2017FTC169678", "valid", [],
+      { stateCode: "PN", typeNote: "Not fully confirmed" });
+
+    // Made-up numbers for individual rules
+    ["FLC", "GAP", "GAT"].forEach(function (code) {
+      t(code + " is marked not fully confirmed", "U17110MH1973" + code + "019786", "valid", [],
+        { typeNote: "Not fully confirmed" });
+    });
+    ["DC", "UW", "MR", "ME", "WR"].forEach(function (code) {
+      t(code + " before 2026 is suspicious", "U62099" + code + "2025PTC471612", "warning", ["Suspicious"]);
+    });
+    t("Listed private company", "L17110MH1973PTC019786", "warning", ["Unusual"]);
+    t("Ladakh LA", "U40100LA2021PTC011284", "warning", ["not verified"]);
+    t("All-zero registration", "U17110MH1973PLC000000", "warning", ["all zeros"]);
+
+    // Wrong length
+    t("One character short at the end", "L17110MH1973PLC01978", "invalid",
+      ["20 characters", "Registration number"]);
+    t("One character missing in the middle", "L1710MH1973PLC019786", "invalid", ["1 missing", "Industry code"]);
+    t("One character too many", "L17110MH1973PLC0197866", "invalid", ["1 too many"]);
+    t("Very long line", new Array(5001).join("A"), "invalid", ["Wrong length"]);
+
+    // Lowercase, spaces, pasted punctuation
+    t("Lowercase", "l17110mh1973plc019786", "valid", ["capital letters"]);
+    t("Spaces around and inside", "   L17110 MH 1973 PLC 019786  ", "valid", ["Removed spaces"]);
+    t("Tab and non-breaking space", "\tL17110MH1973PLC019786\u00a0", "valid");
+    t("Quotes and comma from a spreadsheet", "\"L17110MH1973PLC019786\",", "valid", ["quotes"]);
+    t("Invisible character", "L17110MH1973PLC\u200B019786", "valid", ["invisible"]);
+
+    // O and I typed for 0 and 1
+    t("O instead of 0", "L1711OMH1973PLC019786", "invalid",
+      ["letter O", "Did you mean L17110MH1973PLC019786"]);
+    t("I instead of 1", "L17110MH I973PLC019786", "invalid", ["letter I", "Did you mean"]);
+    t("0 instead of O in type", "U17110MH19730PC019786", "invalid", ["Did you mean U17110MH1973OPC019786"]);
+
+    // Several errors at once
+    t("All six parts wrong", "X1711AZZ19X3ABC01978Z", "invalid",
+      ["1st character", "Industry code", "state code", "Year", "company type", "Registration number"]);
+    t("Future year", "L17110MH2999PLC019786", "invalid", ["future"]);
+    t("Year too early", "L17110MH1800PLC019786", "invalid", ["before 1850"]);
+    t("CG for Chhattisgarh", "U17110CG2010PTC019786", "invalid", ["Did you mean CT"]);
+    t("UK for Uttarakhand", "U17110UK2010PTC019786", "invalid", ["Did you mean UT"]);
+    t("Symbol inside", "L17110MH1973PLC01978#", "invalid", ["not allowed"]);
+
+    // LLPIN
+    t("LLPIN", "AAA-1234", "valid", [], { kind: "LLP", listing: "Not applicable" });
+    t("LLPIN lowercase with spaces", " aaa - 1234 ", "valid");
+    t("LLPIN with long dash", "AAA\u20131234", "valid", ["long dash"]);
+    t("LLPIN without hyphen", "AAA1234", "invalid", ["Missing hyphen", "Did you mean AAA-1234"]);
+    t("LLPIN with O for 0", "AAA-12O4", "invalid", ["letter O", "Did you mean AAA-1204"]);
+    t("LLPIN too short", "AAA-123", "invalid", ["Wrong length"]);
+    t("LLPIN hyphen misplaced", "AA-A1234", "invalid", ["wrong place"]);
+
+    // Other input
+    t("Random word", "hello", "invalid", ["Not recognised"]);
+    t("Foreign company number", "F01234", "invalid", ["FCRN"]);
+    t("Pasted HTML is only text", "<img src=x onerror=alert(1)>", "invalid");
+
+    var passed = 0, total = 0;
+    var list = document.getElementById("list");
+    function report(ok, name, detail) {
+      total++; if (ok) passed++;
+      var li = document.createElement("li");
+      li.className = ok ? "pass" : "fail";
+      li.textContent = (ok ? "PASS " : "FAIL ") + name + " \u2014 " + detail;
+      list.appendChild(li);
+    }
+    function short(s) { var j = JSON.stringify(s); return j.length > 80 ? j.slice(0, 80) + "\u2026" : j; }
+
+    tests.forEach(function (x) {
+      var r = CinCheck.validate(x.input);
+      var said = r.errors.concat(r.warnings, r.notes,
+        r.suggestion ? ["Did you mean " + r.suggestion] : []).join(" | ");
+      var ok = r.status === x.status &&
+        x.must.every(function (m) { return said.indexOf(m) !== -1; }) &&
+        Object.keys(x.fields).every(function (k) { return r[k] === x.fields[k]; });
+      report(ok, x.name, short(x.input) + " expects " + x.status + (ok ? "" : "; got " + r.status + ": " + said));
+    });
+
+    // Whole lists
+    var res = CinCheck.checkList("\n\nL17110MH1973PLC019786\n   \n\nAAA-1234\r\n l17110mh1973plc019786 \nAAA1234\n");
+    report(res.length === 4, "Blank lines are skipped", "expects 4 results, got " + res.length);
+    report(res.map(function (r) { return r.line; }).join() === "3,6,7,8", "Line numbers are the original ones", "expects 3,6,7,8");
+    report(res[2].status === "warning" && /line 3/.test(res[2].warnings.join()), "Duplicate after cleaning", "line 7 repeats line 3");
+    report(/line 6/.test(res[3].warnings.join()), "Duplicate LLPIN without hyphen", "line 8 repeats line 6");
+    report(CinCheck.checkList("").length === 0, "Empty input", "no results");
+    report(CinCheck.checkList(" \n \n\t").length === 0, "Only blank lines", "no results");
+
+    var many = [];
+    for (var i = 0; i < 20000; i++) many.push("U17110MH2000PTC" + String(100000 + i));
+    var began = Date.now(), big = CinCheck.checkList(many.join("\n")), ms = Date.now() - began;
+    report(big.length === 20000 && ms < 5000, "20,000 lines", "took " + ms + " ms");
+
+    var h = document.getElementById("summary");
+    h.textContent = passed + " of " + total + " tests passed";
+    h.className = passed === total ? "pass" : "fail";
+  })();
+  </script>
+</body>
+</html>
