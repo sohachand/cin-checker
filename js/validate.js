@@ -121,29 +121,48 @@
     });
   }
 
+  // One message for each side of the hyphen that is wrong
+  function llpinSides(before, after) {
+    var out = [];
+    function side(v, ok, only, need) {
+      if (ok.test(v)) return;
+      var msg = "An LLPIN needs " + need + ", found " + (only.test(v) ? v.length : quote(v));
+      if (only === DIGITS && /O/.test(v)) msg += " (letter O where the digit 0 may be meant)";
+      if (only === DIGITS && /I/.test(v)) msg += " (letter I where the digit 1 may be meant)";
+      out.push(msg);
+    }
+    side(before, /^[A-Z]{3}$/, LETTERS, "3 letters before the hyphen");
+    side(after, /^\d{4}$/, DIGITS, "4 digits after the hyphen");
+    return out;
+  }
+  var LETTERS = /^[A-Z]*$/, DIGITS = /^\d*$/;
+
   function checkLlpin(s, r) {
     r.kind = "LLP";
-    var bad = badCharacters(s, /[A-Z0-9-]/);
-    if (bad) r.errors.push(bad);
     if (/^[A-Z]{3}-\d{4}$/.test(s)) return;
 
-    var core = s.replace(/[^A-Z0-9]/g, "");
-    var hyphens = s.split("-").length - 1;
-    if (hyphens === 0) {
-      r.errors.push("Missing hyphen: an LLPIN is written like AAA-1234");
-    } else if (hyphens > 1) {
-      r.errors.push("Too many hyphens: there must be exactly one");
-    } else if (s.indexOf("-") !== 3) {
-      r.errors.push("Hyphen is in the wrong place: it goes after the 3rd letter");
+    var parts = s.split("-"), core = parts.join("");
+    if (parts.length === 2) {
+      // Right letters and digits, only the hyphen is in the wrong spot
+      if (/^[A-Z]{3}\d{4}$/.test(core)) {
+        r.errors.push("Hyphen is in the wrong place: it goes after the 3rd letter");
+      } else {
+        r.errors = r.errors.concat(llpinSides(parts[0], parts[1]));
+      }
+      return;
     }
-    if (core.length !== 7) {
-      r.errors.push("Wrong length: an LLPIN has 3 letters and 4 digits, found " +
-        core.length + " letters and digits");
+
+    r.errors.push(parts.length === 1 ?
+      "Missing hyphen: an LLPIN is written like AAA-1234" :
+      "Too many hyphens: there must be exactly one");
+    if (/^[A-Z]{3}\d{4}$/.test(core)) return;
+    var split = core.match(/^([A-Z]*)(\d*)$/);
+    if (split) {
+      r.errors = r.errors.concat(llpinSides(split[1], split[2]));
+    } else {
+      var bad = badCharacters(s, /[A-Z0-9-]/);
+      r.errors.push(bad || "An LLPIN is 3 letters, a hyphen and 4 digits");
     }
-    var letters = core.slice(0, 3), digits = core.slice(3);
-    if (!/^[A-Z]{3}$/.test(letters)) r.errors.push("First 3 characters must be letters, found " + quote(letters));
-    var p = digitsProblem("The part after the letters", digits, 4);
-    if (p) r.errors.push(p);
   }
 
   function validate(raw, options) {

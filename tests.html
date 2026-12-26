@@ -85,7 +85,14 @@
     t("LLPIN with long dash", "AAA\u20131234", "valid", ["long dash"]);
     t("LLPIN without hyphen", "AAA1234", "invalid", ["Missing hyphen", "Did you mean AAA-1234"]);
     t("LLPIN with O for 0", "AAA-12O4", "invalid", ["letter O", "Did you mean AAA-1204"]);
-    t("LLPIN too short", "AAA-123", "invalid", ["Wrong length"]);
+    t("LLPIN with 2 letters: one message", "AA-1234", "invalid",
+      ["needs 3 letters before the hyphen, found 2"], { errorCount: 1 });
+    t("LLPIN with 3 digits: one message", "AAA-123", "invalid",
+      ["needs 4 digits after the hyphen, found 3"], { errorCount: 1 });
+    t("LLPIN with 5 digits: one message", "AAA-12345", "invalid",
+      ["needs 4 digits after the hyphen, found 5"], { errorCount: 1 });
+    t("LLPIN wrong on both sides: two messages", "AA-123", "invalid",
+      ["found 2", "found 3"], { errorCount: 2 });
     t("LLPIN hyphen misplaced", "AA-A1234", "invalid", ["wrong place"]);
 
     // Other input
@@ -110,7 +117,7 @@
         r.suggestion ? ["Did you mean " + r.suggestion] : []).join(" | ");
       var ok = r.status === x.status &&
         x.must.every(function (m) { return said.indexOf(m) !== -1; }) &&
-        Object.keys(x.fields).every(function (k) { return r[k] === x.fields[k]; });
+        Object.keys(x.fields).every(function (k) { return (k === "errorCount" ? r.errors.length : r[k]) === x.fields[k]; });
       report(ok, x.name, short(x.input) + " expects " + x.status + (ok ? "" : "; got " + r.status + ": " + said));
     });
 
